@@ -269,7 +269,7 @@ function render(){
        '<button class="btn x" data-a="trm" data-i="'+i+'" aria-label="Taak verwijderen / Remove task">✕</button></div>'+
        '<div><input class="in" id="t-n'+i+'" data-k="tn" data-i="'+i+'" value="'+esc(k.n)+'" placeholder="Wat is er gedaan? / What was done?" aria-label="Taak / Task '+(i+1)+'">'+'<span class="en" id="en-t'+i+'" style="margin-top:4px">'+esc(k.s==='plan'?(k.en||''):'')+'</span>'+'</div>';
     if(R.mode==='times')h+='<div class="row" style="align-items:flex-end"><div><label class="lab" for="t-e'+i+'" id="l-e'+i+'">'+T(lt,le)+'</label><input class="in" type="time" id="t-e'+i+'" data-k="te" data-i="'+i+'" value="'+esc(k.e||'')+'"></div><div>'+TS('Uren','Hours')+'<div class="big" id="d-h'+i+'">'+fDur(k.h)+'</div></div></div>';
-    else h+='<div>'+TL('Uren','Hours','t-h'+i)+'<input class="in" id="t-h'+i+'" data-k="th" data-i="'+i+'" value="'+(k.h?fDur(k.h):'')+'" placeholder="bv. / e.g. 3u30"></div>';
+    else h+='<div>'+TL('Uren','Hours','t-h'+i)+'<input class="in" id="t-h'+i+'" data-k="th" data-i="'+i+'" value="'+(k.h?fDur(k.h):'')+'" placeholder="bv. / e.g. 3u30"><button class="btn sm two" data-a="trest" data-i="'+i+'" style="margin-top:8px;width:100%">'+T('Rest van de tijd hieraan','Rest of the time on this task')+'</button></div>';
     h+='<div>'+TS('Wie werkte mee','Who worked on it')+'<div class="chips">'+togs+'</div>'+ppHTML(k,i)+'<div class="calc" id="d-m'+i+'" style="margin-top:6px">'+manTxt(k)+'</div></div>'+
        '<label class="chk" style="align-items:flex-start"><input type="checkbox" style="margin-top:2px" data-k="trg" data-i="'+i+'"'+(k.rg?' checked':'')+'><span>'+T('Regie','Extra work')+'<span class="hint" style="display:block;font-weight:400;font-size:13px;margin-top:2px">'+T('Dit is bijgekomen werk, niet voorzien.','This is additional work, not planned.')+'</span></span></label>'+
        '<textarea class="in" rows="2" data-k="tno" data-i="'+i+'" placeholder="Notitie (optioneel) / Note (optional)" aria-label="Notitie / Note '+(i+1)+'">'+esc(k.no)+'</textarea></div>';
@@ -372,6 +372,7 @@ function act(a,el){
     case 'mode':if(R.mode!==el.dataset.m){R.mode=el.dataset.m;if(R.mode==='times')endsFromHours();}break;
     case 'ppon':R.tk[i].pp=true;R.tk[i].ph=R.tk[i].ph||{};save();rerender();var f0=document.querySelector('[data-k="tph"][data-i="'+i+'"]');if(f0)f0.focus();return;
     case 'ppoff':R.tk[i].pp=false;R.tk[i].ph={};break;
+    case 'trest':var kr=R.tk[i],nv={},mx=0,df=false;kr.w.forEach(function(q){var o=asg(q)-personH(kr,q);nv[q]=Math.max(0,wrk(q)-o);if(nv[q]>mx)mx=nv[q];});kr.h=mx;kr.ph={};kr.w.forEach(function(q){if(nv[q]!==mx){kr.ph[q]=nv[q];df=true;}});kr.pp=df;break;
     case 'tw':var w=R.tk[i].w,wi=w.indexOf(p);if(wi>=0)w.splice(wi,1);else w.push(p);break;
     case 'tadd':R.tk.push({n:'',h:0,w:R.ppl.slice(),rg:false,no:'',e:'',s:''});save();rerender();var nn=document.getElementById('t-n'+(R.tk.length-1));if(nn){nn.focus();nn.scrollIntoView({block:'center'});}return;
     case 'trm':R.tk.splice(i,1);if(!R.tk.length)R.tk.push({n:'',h:0,w:R.ppl.slice(),rg:false,no:'',e:'',s:''});if(R.mode==='times')endsFromHours();break;
