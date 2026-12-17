@@ -78,6 +78,18 @@ select.in{font-weight:600}
 .ppr .in.own{border-color:var(--navy);background:#EEF2F7}
 .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
 :focus-visible{outline:2px solid var(--navy);outline-offset:2px}
+.shr{display:flex;border:1px solid #C9C5BA;border-radius:10px;overflow:hidden}
+.shr button{flex:1 1 0;min-height:46px;border:none;background:#fff;font-weight:700;color:var(--navy);cursor:pointer;padding:4px 2px;line-height:1.15}
+.shr button+button{border-left:1px solid #C9C5BA}
+.shr button.on{background:var(--navy);color:#fff}
+.shr button.w2{flex:1.7;font-size:14px}.shr button.w0{flex:.7}
+.shr.ns button.on{background:#6B7480}
+.task.ns{background:#F3F2EE}
+.tm3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}.tm3>div{min-width:0}
+.tm3 .lab{font-size:12px;white-space:nowrap;margin-bottom:4px}
+.tm3 .in{text-align:center;font-weight:800;font-size:16px;padding:0 2px;min-width:0}
+.sum3{display:flex;justify-content:space-between;gap:8px;margin-top:12px}
+.sum3 div{font-size:13px;color:var(--muted)}.sum3 b{display:block;font-size:19px;color:var(--navy);font-variant-numeric:tabular-nums}
 </style>
 </head>
 <body>
@@ -131,16 +143,17 @@ function freshReport(){
   var std=L.std||{f:'07:30',t:'16:00',b:30};
   var r={p:L.p||'',pn:L.pn||'',r:L.r||'',ppl:ppl,std:{f:std.f||'07:30',t:std.t||'16:00',b:+std.b||0},ovr:[],dr:{m:+L.min||0,k:+L.km||0,s:(+L.min&&tMin(std.f||'07:30')!=null&&tMin(std.f||'07:30')>+L.min)?fmtT(tMin(std.f||'07:30')-(+L.min)):''},mode:'hours',tk:[],by:ppl[0]||'',nt:''};
   if(!t.length)t=[''];
+  try{var ls=JSON.parse(localStorage.getItem('dagrapport:last')||'null');if(ls&&tMin(ls.f)!=null&&tMin(ls.t)!=null){r.std={f:ls.f,t:ls.t,b:+ls.b||0};if(ls.s&&tMin(ls.s)!=null&&tMin(ls.s)<tMin(ls.f))r.dr.s=ls.s;}}catch(e){}
   var te=(L.te||[]),useEn=te.length===t.length;
-  t.forEach(function(n,i){r.tk.push({n:n,en:useEn?te[i]:'',h:0,w:ppl.slice(),rg:false,no:'',e:'',s:n?'plan':''});});
+  t.forEach(function(n,i){r.tk.push({n:n,en:useEn?te[i]:'',h:0,w:ppl.slice(),rg:false,no:'',e:'',s:n?'plan':'',sh:(t.length===1?'rest':'')});});
   return r;
 }
 function load(){
-  try{var s=localStorage.getItem(KEY);if(s){var x=JSON.parse(s);if(x&&x.tk&&x.std){if(x.dr&&x.dr.s==null){var a0=tMin(x.std.f);x.dr.s=(x.dr.m&&a0!=null&&a0>x.dr.m)?fmtT(a0-x.dr.m):'';}return x;}}}catch(e){}
+  try{var s=localStorage.getItem(KEY);if(s){var x=JSON.parse(s);if(x&&x.tk&&x.std){x.mode='hours';x.tk.forEach(function(k){if(k.sh==null){if(+k.h>0){k.sh='c';k.ch=+k.h;}else k.sh=(x.tk.length===1?'rest':'');}});if(x.dr&&x.dr.s==null){var a0=tMin(x.std.f);x.dr.s=(x.dr.m&&a0!=null&&a0>x.dr.m)?fmtT(a0-x.dr.m):'';}return x;}}}catch(e){}
   return freshReport();
 }
 var saveT=null;
-function save(){clearTimeout(saveT);saveT=setTimeout(function(){try{localStorage.setItem(KEY,JSON.stringify(R));}catch(e){}},250);}
+function save(){clearTimeout(saveT);saveT=setTimeout(function(){try{localStorage.setItem(KEY,JSON.stringify(R));localStorage.setItem('dagrapport:last',JSON.stringify({f:R.std.f,t:R.std.t,b:R.std.b,s:R.dr.s||''}));}catch(e){}},250);}
 
 /* ---------- rekenen (zelfde regels als de planningstool) ---------- */
 function wrk(p){
@@ -180,11 +193,45 @@ function startsOf(){
   R.tk.forEach(function(k,i){out.push(cur);var e=ends[i];if(e!=null&&cur!=null&&e>cur)cur=e+(i===bi?brk:0);});
   return out;
 }
+/* ---------- verdeling van de werftijd over de taken ---------- */
+var SHF={q1:.25,h:.5,q3:.75};
+function r5(x){return Math.round(x/5)*5;}
+function applyShares(){
+  R.mode='hours';
+  var pm=R.tk.map(function(){return {};});
+  R.ppl.forEach(function(p){
+    var w=wrk(p),F=0,used=0,rests=[];
+    R.tk.forEach(function(k,i){
+      if(k.w.indexOf(p)<0)return;
+      var s=k.sh;
+      if(s==='c'){var v=personH(k,p);pm[i][p]=v;used+=v;}
+      else if(SHF[s]){var a=r5(F*w);F+=SHF[s];var v2=Math.max(0,r5(F*w)-a);pm[i][p]=v2;used+=v2;}
+      else if(s==='rest')rests.push(i);
+      else pm[i][p]=0;
+    });
+    if(rests.length){var left=Math.max(0,w-used),each=Math.floor(left/rests.length/5)*5,acc=0;rests.forEach(function(i,j){var v=(j===rests.length-1)?left-acc:each;pm[i][p]=Math.max(0,v);acc+=v;});}
+  });
+  R.tk.forEach(function(k,i){
+    if(k.sh==='c'){k.h=+k.ch||0;return;}
+    var vals=k.w.map(function(p){return pm[i][p]||0;}),mx=0,cnt={},best=0;
+    vals.forEach(function(v){cnt[v]=(cnt[v]||0)+1;if(cnt[v]>best||(cnt[v]===best&&v>mx)){best=cnt[v];mx=v;}});
+    k.h=mx;k.ph={};k.pp=false;
+    k.w.forEach(function(p){var v=pm[i][p]||0;if(v!==mx){k.ph[p]=v;k.pp=true;}});
+  });
+}
+var lastBd=false;
+function startN(i){
+  var cur=tMin(R.std.f),brk=+R.std.b||0,bd=false;if(cur==null)return null;
+  for(var j=0;j<i;j++){var h=+R.tk[j].h||0;if(h>0){var e=cur+h;if(!bd&&brk&&cur<720&&e>=720){e+=brk;bd=true;}cur=e;}}
+  lastBd=bd;return cur;
+}
+function endN(i){var st=startN(i),h=+R.tk[i].h||0;if(st==null||!h)return '';var e=st+h;if(!lastBd&&(+R.std.b||0)&&st<720&&e>=720)e+=(+R.std.b||0);return fmtT(e);}
 function problems(){
   var p=[];
   if(!R.ppl.length)p.push(['Er staat niemand aangeduid bij Wie was er.','Nobody is selected under Who was there.']);
   R.ppl.forEach(function(x){var w=wrk(x),a=asg(x),n=nameOf(x);if(a<w)p.push([n+': nog '+fDur(w-a)+' niet verdeeld over de taken.',n+': '+fDur(w-a)+' not yet assigned to tasks.']);else if(a>w)p.push([n+': '+fDur(a-w)+' te veel verdeeld.',n+': '+fDur(a-w)+' too much assigned.']);});
-  if(!R.dr.s)p.push(['Startuur bij Opstart is niet ingevuld.','Start time under Start of day is not filled in.']);
+  if(!R.dr.s)p.push(['Vertrek van de koer is niet ingevuld.','Departure from the yard is not filled in.']);
+  R.tk.forEach(function(k,i){if(!k.sh&&String(k.n).trim())p.push(['Taak '+(i+1)+': kies hoeveel van de werftijd eraan besteed is.','Task '+(i+1)+': choose how much of the site time went into it.']);});
   R.tk.forEach(function(k,i){if((+k.h||0)>0&&!String(k.n).trim())p.push(['Taak '+(i+1)+' heeft geen naam.','Task '+(i+1)+' has no name.']);if((+k.h||0)>0&&!k.w.length)p.push(['Bij taak '+(i+1)+' is niemand aangeduid.','Nobody is selected for task '+(i+1)+'.']);});
   return p;
 }
@@ -208,8 +255,8 @@ function statHTML(){
   return h;
 }
 function render(){
-  if(R.mode==='times')recalcTimes();
-  var h='',starts=startsOf();
+  applyShares();
+  var h='';
   h+='<header class="top"><small>Dagrapport · Daily report</small><h1>'+esc(R.pn||'Werf')+'</h1><div class="sub">'+esc(longD(L.d))+(L.rn?' · '+esc(L.rn):'')+'<span class="en">'+esc(longE(L.d))+'</span></div>'+(L.a?'<div class="sub" style="font-size:14px;opacity:.8">'+esc(L.a)+'</div>':'')+'</header><main class="wrap">';
   if(ui.sent)h+='<div class="okmsg">'+T('Bericht klaargezet in WhatsApp. Is het verstuurd? Dan ben je klaar. Moet er nog iets aangepast worden, pas het hier aan en verstuur opnieuw.','Message ready in WhatsApp. Sent? Then you are done. Need to change something? Change it here and send again.')+'</div>';
 
@@ -238,8 +285,9 @@ function render(){
   h+='</section>';
 
   /* uren */
-  h+='<section class="card"><h2>'+T('Uren op de werf','Hours on site')+'</h2><div class="row"><div>'+TL('Aankomst','Arrival','f-sf')+'<input class="in" type="time" id="f-sf" data-k="sf" value="'+esc(R.std.f)+'"></div><div>'+TL('Vertrek','Departure','f-st')+'<input class="in" type="time" id="f-st" data-k="st" value="'+esc(R.std.t)+'"></div></div>'+
-     '<div class="row" style="margin-top:10px;align-items:flex-end"><div>'+TL('Pauze','Break','f-sb')+brkSel('f-sb','sb',R.std.b)+'</div><div>'+TS('Gewerkt','Worked')+'<div class="big" id="d-std">'+fDur(stdWork())+'</div></div></div>';
+  h+='<section class="card"><h2>'+T('Uren van de dag','Hours of the day')+'</h2><div class="tm3"><div>'+TL('Vertrek koer','Leave yard','f-ds')+'<input class="in" type="time" id="f-ds" data-k="ds" value="'+esc(R.dr.s||'')+'"></div><div>'+TL('Aankomst werf','Arrive site','f-sf')+'<input class="in" type="time" id="f-sf" data-k="sf" value="'+esc(R.std.f)+'"></div><div>'+TL('Stop werf','Leave site','f-st')+'<input class="in" type="time" id="f-st" data-k="st" value="'+esc(R.std.t)+'"></div></div>'+
+     '<div class="row" style="margin-top:12px;align-items:flex-end"><div>'+TL('Pauze','Break','f-sb')+brkSel('f-sb','sb',R.std.b)+'</div><div>'+TL('Kilometers','Kilometres','f-dk')+'<input class="in" id="f-dk" data-k="dk" inputmode="numeric" value="'+(R.dr.k||'')+'" placeholder="bv. / e.g. 58"></div></div>'+
+     '<div class="sum3"><div>'+T('Rit','Drive')+'<b id="d-dr">'+drTxt()+'</b></div><div>'+T('Pauze','Break')+'<b>'+fDur(+R.std.b||0)+'</b></div><div>'+T('Gewerkt op de werf','Worked on site')+'<b id="d-std">'+fDur(stdWork())+'</b></div></div>';
   if(R.ovr.length||R.ppl.length>0){
     h+='<div class="ovr">'+TS('Iemand kwam later of ging vroeger?','Someone arrived later or left earlier?','margin:0');
     R.ovr.forEach(function(o,i){
@@ -254,24 +302,21 @@ function render(){
   }
   h+='</section>';
 
-  /* heenrit */
-  h+='<section class="card"><h2>'+T('Opstart','Start of day')+'</h2><div class="row"><div>'+TL('Startuur','Start time','f-ds')+'<input class="in" type="time" id="f-ds" data-k="ds" value="'+esc(R.dr.s||'')+'"></div><div>'+TL('Kilometers','Kilometres','f-dk')+'<input class="in" id="f-dk" data-k="dk" inputmode="numeric" value="'+(R.dr.k||'')+'" placeholder="bv. / e.g. 58"></div></div><div class="row" style="margin-top:10px"><div>'+TS('Totaal opstarttijd','Total start-up time')+'<div class="big" id="d-dr">'+drTxt()+'</div></div></div></section>';
-
   /* taken */
-  h+='<section class="card"><h2>'+T('Wat is er gedaan','What was done')+'</h2>'+
-     TS('Uren invullen als','Enter hours as')+'<div class="seg"><button data-a="mode" data-m="times" class="'+(R.mode==='times'?'on':'')+'">'+T('Tot welk uur','Until what time')+'</button><button data-a="mode" data-m="hours" class="'+(R.mode==='hours'?'on':'')+'">'+T('Uren per taak','Hours per task')+'</button></div>'+
-     '<p class="hint" style="margin-top:8px">'+(R.mode==='times'?T('Vul per taak in tot welk uur eraan gewerkt is. De pauze wordt automatisch afgetrokken.','For each task, enter until what time you worked on it. The break is deducted automatically.'):T('Vul per taak het aantal uren in, bijvoorbeeld 3u30 of 3,5.','For each task, enter the number of hours, for example 3u30 or 3.5.'))+'</p>';
+  h+='<section class="card"><h2>'+T('Wat is er gedaan','What was done')+'</h2><p class="hint">'+T('Tik per taak hoeveel van de werftijd ('+fDur(stdWork())+') eraan besteed is. Rest = wat overblijft.','Tap how much of the site time ('+fDur(stdWork())+') went into each task. Rest = what is left.')+'</p>';
+  var SHB=[['0','0','w0'],['q1','¼',''],['h','½',''],['q3','¾',''],['rest','Rest',''],['c','Aangepast',' w2']];
   R.tk.forEach(function(k,i){
     var togs='';R.ppl.forEach(function(p){var on=k.w.indexOf(p)>=0;togs+='<button class="chip'+(on?' on':'')+'" data-a="tw" data-i="'+i+'" data-p="'+esc(p)+'" aria-pressed="'+on+'">'+(on?'✓ ':'')+esc(nameOf(p))+'</button>';});
-    var lt='Van '+(starts[i]!=null?fmtT(starts[i]):'…')+' tot',le='From '+(starts[i]!=null?fmtT(starts[i]):'…')+' until';
-    h+='<div class="task'+(k.rg?' regie':'')+'"><div class="hd"><b>Taak '+(i+1)+' <span class="en" style="display:inline">· Task '+(i+1)+'</span></b>'+(k.s==='plan'?'<span class="tg">Uit planning · Planned</span>':'<span class="tg new">Bijgekomen · Extra</span>')+
+    var ns=(k.sh==='0');
+    h+='<div class="task'+(k.rg?' regie':'')+(ns?' ns':'')+'"><div class="hd"><b>Taak '+(i+1)+' <span class="en" style="display:inline">· Task '+(i+1)+'</span></b>'+(k.s==='plan'?'<span class="tg">Uit planning · Planned</span>':'<span class="tg new">Bijgekomen · Extra</span>')+
        (R.tk.length>1?'<button class="btn x" data-a="tup" data-i="'+i+'" aria-label="Omhoog / Up"'+(i===0?' disabled':'')+'>↑</button><button class="btn x" data-a="tdn" data-i="'+i+'" aria-label="Omlaag / Down"'+(i===R.tk.length-1?' disabled':'')+'>↓</button>':'')+
        '<button class="btn x" data-a="trm" data-i="'+i+'" aria-label="Taak verwijderen / Remove task">✕</button></div>'+
-       '<div><input class="in" id="t-n'+i+'" data-k="tn" data-i="'+i+'" value="'+esc(k.n)+'" placeholder="Wat is er gedaan? / What was done?" aria-label="Taak / Task '+(i+1)+'">'+'<span class="en" id="en-t'+i+'" style="margin-top:4px">'+esc(k.s==='plan'?(k.en||''):'')+'</span>'+'</div>';
-    if(R.mode==='times')h+='<div class="row" style="align-items:flex-end"><div><label class="lab" for="t-e'+i+'" id="l-e'+i+'">'+T(lt,le)+'</label><input class="in" type="time" id="t-e'+i+'" data-k="te" data-i="'+i+'" value="'+esc(k.e||'')+'"></div><div>'+TS('Uren','Hours')+'<div class="big" id="d-h'+i+'">'+fDur(k.h)+'</div></div></div>';
-    else h+='<div>'+TL('Uren','Hours','t-h'+i)+'<input class="in" id="t-h'+i+'" data-k="th" data-i="'+i+'" value="'+(k.h?fDur(k.h):'')+'" placeholder="bv. / e.g. 3u30"><button class="btn sm two" data-a="trest" data-i="'+i+'" style="margin-top:8px;width:100%">'+T('Rest van de tijd hieraan','Rest of the time on this task')+'</button></div>';
-    h+='<div>'+TS('Wie werkte mee','Who worked on it')+'<div class="chips">'+togs+'</div>'+ppHTML(k,i)+'<div class="calc" id="d-m'+i+'" style="margin-top:6px">'+manTxt(k)+'</div></div>'+
-       '<label class="chk" style="align-items:flex-start"><input type="checkbox" style="margin-top:2px" data-k="trg" data-i="'+i+'"'+(k.rg?' checked':'')+'><span>'+T('Regie','Extra work')+'<span class="hint" style="display:block;font-weight:400;font-size:13px;margin-top:2px">'+T('Dit is bijgekomen werk, niet voorzien.','This is additional work, not planned.')+'</span></span></label>'+
+       '<div><input class="in" id="t-n'+i+'" data-k="tn" data-i="'+i+'" value="'+esc(k.n)+'" placeholder="Wat is er gedaan? / What was done?" aria-label="Taak / Task '+(i+1)+'">'+'<span class="en" id="en-t'+i+'" style="margin-top:4px">'+esc(k.s==='plan'?(k.en||''):'')+'</span>'+'</div>'+
+       '<div>'+TS('Hoeveel van de werftijd?','How much of the site time?')+'<div class="shr'+(ns?' ns':'')+'">'+SHB.map(function(b){return '<button data-a="sh" data-i="'+i+'" data-v="'+b[0]+'" class="'+(k.sh===b[0]?'on ':'')+b[2].trim()+'" aria-pressed="'+(k.sh===b[0])+'">'+b[1]+'</button>';}).join('')+'</div></div>';
+    if(k.sh==='c')h+='<div class="row" style="align-items:flex-end"><div>'+TL('Tot welk uur','Until','t-e'+i)+'<input class="in" type="time" id="t-e'+i+'" data-k="te" data-i="'+i+'" value="'+esc(endN(i))+'"></div><div>'+TL('Of uren','Or hours','t-h'+i)+'<input class="in" id="t-h'+i+'" data-k="th" data-i="'+i+'" value="'+(k.h?fDur(k.h):'')+'" placeholder="bv. / e.g. 3u30"></div></div>';
+    h+='<div id="d-sh'+i+'" class="calc" style="font-weight:600">'+shTxt(k)+'</div>';
+    if(!ns)h+='<div>'+TS('Wie werkte mee','Who worked on it')+'<div class="chips">'+togs+'</div>'+(k.sh==='c'?ppHTML(k,i):'')+'<div class="calc" id="d-m'+i+'" style="margin-top:6px">'+manTxt(k)+'</div></div>';
+    h+='<label class="chk" style="align-items:flex-start"><input type="checkbox" style="margin-top:2px" data-k="trg" data-i="'+i+'"'+(k.rg?' checked':'')+'><span>'+T('Regie','Extra work')+'<span class="hint" style="display:block;font-weight:400;font-size:13px;margin-top:2px">'+T('Dit is bijgekomen werk, niet voorzien.','This is additional work, not planned.')+'</span></span></label>'+
        '<textarea class="in" rows="2" data-k="tno" data-i="'+i+'" placeholder="Notitie (optioneel) / Note (optional)" aria-label="Notitie / Note '+(i+1)+'">'+esc(k.no)+'</textarea></div>';
   });
   h+='<button class="btn dash two" data-a="tadd" style="margin-top:12px">'+T('+ Taak toevoegen','+ Add task')+'</button><p class="calc" style="margin-top:10px;text-align:right" id="d-tot">'+totTxt()+'</p>'+TS('Controle: uren per man','Check: hours per person','margin-top:14px')+'<div class="stat" id="d-stat">'+statHTML()+'</div></section>';
@@ -293,6 +338,12 @@ function ppHTML(k,i){
   k.w.forEach(function(p){var own=k.ph&&k.ph[p]!=null;h+='<div class="ppr"><label for="t-p'+i+'-'+esc(p)+'">'+esc(nameOf(p))+'</label><input class="in'+(own?' own':'')+'" id="t-p'+i+'-'+esc(p)+'" data-k="tph" data-i="'+i+'" data-p="'+esc(p)+'" value="'+fDur(personH(k,p))+'" aria-label="Uren / Hours '+esc(nameOf(p))+'"></div>';});
   return h+'<button class="btn sm two" data-a="ppoff" data-i="'+i+'" style="margin-top:4px">'+T('Iedereen evenveel uren','Everyone the same hours')+'</button></div>';
 }
+function shTxt(k){
+  if(k.sh==='0')return T('Nog niet gestart · telt niet mee','Not started · not counted');
+  if(!k.sh)return T('Kies hoeveel van de werftijd','Choose how much of the site time');
+  if(!k.w.length)return '';
+  return (samePP(k)?(k.sh==='c'?'':'≈ ')+fDur(k.h)+' per man':'Samen '+fDur(manMin(k))+' manuren')+'<span class="en">'+(samePP(k)?(k.sh==='c'?'':'≈ ')+fDur(k.h)+' per man':'Together '+fDur(manMin(k))+' man-hours')+'</span>';
+}
 function manTxt(k){if(!samePP(k))return 'Samen <b>'+fDur(manMin(k))+'</b> manuren<span class="en">Together '+fDur(manMin(k))+' man-hours</span>';return k.w.length+' man × '+fDur(k.h)+' = <b>'+fDur(manMin(k))+'</b> manuren<span class="en">'+k.w.length+(k.w.length===1?' man':' men')+' × '+fDur(k.h)+' = '+fDur(manMin(k))+' man-hours</span>';}
 function totTxt(){return 'Totaal <b>'+fDur(total())+'</b> manuren<span class="en">Total '+fDur(total())+' man-hours</span>';}
 function barHTML(){
@@ -301,7 +352,8 @@ function barHTML(){
   return '<button class="btn wa two" data-a="send">'+T('Versturen via WhatsApp','Send via WhatsApp')+'</button>';
 }
 function derive(){
-  if(R.mode==='times'){recalcTimes();var st=startsOf();R.tk.forEach(function(k,i){set('d-h'+i,fDur(k.h));var s0=st[i]!=null?fmtT(st[i]):'…';set('l-e'+i,T('Van '+s0+' tot','From '+s0+' until'));});}
+  applyShares();
+  R.tk.forEach(function(k,i){set('d-sh'+i,shTxt(k));});
   set('d-std',fDur(stdWork()));
   set('d-dr',drTxt());
   R.ovr.forEach(function(o,i){set('d-o'+i,fDur(wrk(o.p)));});
@@ -315,16 +367,17 @@ function rerender(){var y=window.pageYOffset,ae=document.activeElement,id=ae&&ae
 
 /* ---------- bericht ---------- */
 function payload(){
-  R.dr.m=driveMin();
+  applyShares();R.dr.m=driveMin();
   return {v:1,d:L.d,p:R.p,pn:R.pn,r:R.r,ppl:R.ppl,std:R.std,ovr:R.ovr,dr:R.dr,mode:R.mode,
     tk:expTasks(),
+    ns:R.tk.filter(function(k){return k.sh==='0'&&String(k.n).trim();}).map(function(k){return String(k.n).trim();}),
     by:R.by,nt:R.nt||''};
 }
 /* taak met verschillende uren per man: opsplitsen in regels met dezelfde naam, per groep met dezelfde uren */
 function expTasks(){
   var out=[];
   R.tk.forEach(function(k){
-    if(!String(k.n).trim()&&!manMin(k))return;
+    if(k.sh==='0'||(!String(k.n).trim()&&!manMin(k)))return;
     var base={n:String(k.n).trim(),rg:!!k.rg,e:k.e||'',s:k.s||''};
     if(samePP(k)){var h0=k.w.length?personH(k,k.w[0]):(+k.h||0);out.push(Object.assign({},base,{h:h0,w:k.w.slice(),no:k.no||''}));return;}
     var g={},order=[];k.w.forEach(function(p){var h=personH(k,p);if(!g[h]){g[h]=[];order.push(h);}g[h].push(p);});
@@ -334,7 +387,7 @@ function expTasks(){
   return out;
 }
 function message(){
-  if(R.mode==='times')recalcTimes();
+  applyShares();
   var l=[];
   l.push('DAGRAPPORT '+(R.pn||'').toUpperCase());
   l.push(longD(L.d)+(L.rn?' · '+L.rn:''));
@@ -344,6 +397,8 @@ function message(){
   l.push('Opstart: vertrek '+(R.dr.s||'–')+', totaal opstarttijd '+fDur(driveMin())+' · '+(R.dr.k||0)+' km');
   l.push('');l.push('Gedaan:');
   payload().tk.forEach(function(k){l.push('- '+(k.n||'(zonder naam)')+': '+fDur(k.h)+' × '+k.w.length+' man'+(k.rg?' (REGIE)':'')+(k.w.length&&k.w.length!==R.ppl.length?' ['+names(k.w)+']':''));if(k.no)l.push('  '+k.no);});
+  var nst=R.tk.filter(function(k){return k.sh==='0'&&String(k.n).trim();}).map(function(k){return String(k.n).trim();});
+  if(nst.length)l.push('Niet gestart: '+nst.join(', '));
   l.push('Totaal: '+fDur(total())+' manuren');
   if(R.nt){l.push('');l.push('Opmerking: '+R.nt);}
   l.push('');l.push('Ingevuld door '+(nameOf(R.by)||'–'));
@@ -369,14 +424,14 @@ function act(a,el){
     case 'newp':var nf=document.getElementById('f-newp'),nm=nf?nf.value.trim():'';if(!nm)return;var id='+'+nm;if(R.ppl.indexOf(id)<0){R.ppl.push(id);R.tk.forEach(function(k){k.w.push(id);});if(!R.by)R.by=id;}ui.newp=false;break;
     case 'oadd':var fr=R.ppl.filter(function(x){return !R.ovr.some(function(o){return o.p===x;});});if(fr.length)R.ovr.push({p:fr[0],f:R.std.f,t:R.std.t,b:R.std.b});break;
     case 'orm':R.ovr.splice(i,1);break;
-    case 'mode':if(R.mode!==el.dataset.m){R.mode=el.dataset.m;if(R.mode==='times')endsFromHours();}break;
+    case 'sh':var ks=R.tk[i],v0=el.dataset.v;if(v0==='c'&&ks.sh!=='c'){applyShares();ks.ch=+ks.h||0;}ks.sh=v0;break;
     case 'ppon':R.tk[i].pp=true;R.tk[i].ph=R.tk[i].ph||{};save();rerender();var f0=document.querySelector('[data-k="tph"][data-i="'+i+'"]');if(f0)f0.focus();return;
     case 'ppoff':R.tk[i].pp=false;R.tk[i].ph={};break;
     case 'trest':var kr=R.tk[i],nv={},mx=0,df=false;kr.w.forEach(function(q){var o=asg(q)-personH(kr,q);nv[q]=Math.max(0,wrk(q)-o);if(nv[q]>mx)mx=nv[q];});kr.h=mx;kr.ph={};kr.w.forEach(function(q){if(nv[q]!==mx){kr.ph[q]=nv[q];df=true;}});kr.pp=df;break;
     case 'tw':var w=R.tk[i].w,wi=w.indexOf(p);if(wi>=0)w.splice(wi,1);else w.push(p);break;
-    case 'tadd':R.tk.push({n:'',h:0,w:R.ppl.slice(),rg:false,no:'',e:'',s:''});save();rerender();var nn=document.getElementById('t-n'+(R.tk.length-1));if(nn){nn.focus();nn.scrollIntoView({block:'center'});}return;
-    case 'trm':R.tk.splice(i,1);if(!R.tk.length)R.tk.push({n:'',h:0,w:R.ppl.slice(),rg:false,no:'',e:'',s:''});if(R.mode==='times')endsFromHours();break;
-    case 'tup':case 'tdn':var j=a==='tup'?i-1:i+1;if(j<0||j>=R.tk.length)return;var t=R.tk[i];R.tk[i]=R.tk[j];R.tk[j]=t;if(R.mode==='times')endsFromHours();break;
+    case 'tadd':R.tk.push({n:'',h:0,w:R.ppl.slice(),rg:false,no:'',e:'',s:'',sh:''});save();rerender();var nn=document.getElementById('t-n'+(R.tk.length-1));if(nn){nn.focus();nn.scrollIntoView({block:'center'});}return;
+    case 'trm':R.tk.splice(i,1);if(!R.tk.length)R.tk.push({n:'',h:0,w:R.ppl.slice(),rg:false,no:'',e:'',s:'',sh:''});break;
+    case 'tup':case 'tdn':var j=a==='tup'?i-1:i+1;if(j<0||j>=R.tk.length)return;var t=R.tk[i];R.tk[i]=R.tk[j];R.tk[j]=t;break;
     case 'send':
       var pr=problems();
       if(pr.length&&!ui.warnOk){ui.warnOk=true;set('d-bar',barHTML());return;}
@@ -410,9 +465,9 @@ function field(e){
     case 'ds':if(!ch)return;R.dr.s=v||'';break;
     case 'dk':if(!ch)return;var n=Math.max(0,Math.round(+String(v).replace(',','.')||0));R.dr.k=n;el.value=n||'';break;
     case 'tn':R.tk[i].n=v;R.tk[i].en='';break;
-    case 'te':if(!ch)return;R.tk[i].e=v;break;
+    case 'te':if(!ch)return;var kt=R.tk[i],e5=tMin(v),s5;applyShares();s5=startN(i);if(e5!=null&&s5!=null){var bk=+R.std.b||0;kt.ch=Math.max(0,e5-s5-((!lastBd&&bk&&s5<720&&e5>720)?bk:0));kt.h=kt.ch;}struct=true;break;
     case 'tph':if(!ch)return;var p=el.dataset.p,m5=pMin(v),tk5=R.tk[i];if(m5==null){el.value=fDur(personH(tk5,p));return;}tk5.ph=tk5.ph||{};if(m5===(+tk5.h||0))delete tk5.ph[p];else tk5.ph[p]=m5;el.value=fDur(m5);el.className='in'+(tk5.ph[p]!=null?' own':'');break;
-    case 'th':if(!ch)return;var m2=pMin(v);if(m2==null){el.value=R.tk[i].h?fDur(R.tk[i].h):'';return;}R.tk[i].h=m2;el.value=m2?fDur(m2):'';struct=perP(R.tk[i]);break;
+    case 'th':if(!ch)return;var m2=pMin(v);if(m2==null){el.value=R.tk[i].h?fDur(R.tk[i].h):'';return;}R.tk[i].ch=m2;R.tk[i].h=m2;el.value=m2?fDur(m2):'';struct=true;break;
     case 'trg':if(!ch)return;R.tk[i].rg=el.checked;struct=true;break;
     case 'tno':R.tk[i].no=v;break;
     case 'nt':R.nt=v;break;
