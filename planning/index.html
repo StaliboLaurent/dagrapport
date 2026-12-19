@@ -598,14 +598,18 @@ function recStart(){
   var v=ui.vn;v.err='';v.st='';
   if(!SR){v.err='Spraakherkenning werkt niet in deze browser. Open de planning in Chrome, of gebruik het microfoontje op je toetsenbord.';render();return}
   if(location.protocol==='file:'||location.protocol==='content:'){v.err='Opnemen werkt niet vanuit een lokaal bestand. Zet de planning op een https-adres (bv. OneDrive/GitHub Pages) of gebruik het microfoontje op je toetsenbord.';render();return}
-  v.want=true;v.base=v.tx?v.tx.replace(/\s*$/,' '):'';v.rec=true;v.st='Microfoon starten\u2026';
-  recRun();render();
+  if(window.isSecureContext===false){v.err='Opnemen werkt alleen op een beveiligd (https) adres. Gebruik het microfoontje op je toetsenbord.';render();return}
+  v.want=true;v.base=v.tx?v.tx.replace(/\s*$/,' '):'';v.rec=true;v.st='Microfoon starten\u2026';render();
+  var go=function(){if(v.want&&!REC)recRun();clearTimeout(v.wd);v.wd=setTimeout(function(){if(v.want&&!v.heard){recStop();v.err='De microfoon antwoordt niet. Gebruik het microfoontje op je toetsenbord (tik in het tekstveld). Of sta de microfoon toe: slotje naast het adres \u2192 Machtigingen.';render()}},7000)};
+  if(navigator.mediaDevices&&navigator.mediaDevices.getUserMedia){
+    navigator.mediaDevices.getUserMedia({audio:true}).then(function(s){try{s.getTracks().forEach(function(t){t.stop()})}catch(e){}setTimeout(go,250)}).catch(function(e){v.want=false;v.rec=false;v.st='';v.err=(e&&(e.name==='NotAllowedError'||e.name==='SecurityError'))?'De microfoon is geblokkeerd. Tik op het slotje naast het adres \u2192 Machtigingen \u2192 Microfoon toestaan.':'Geen toegang tot de microfoon ('+(e&&e.name)+'). Gebruik het microfoontje op je toetsenbord.';render()});
+  }else go();
 }
 function recRun(){
   var v=ui.vn;if(!v||!v.want)return;
   try{
    var R=new SR();REC=R;R.lang='nl-BE';R.continuous=false;R.interimResults=true;R.maxAlternatives=1;
-   R.onaudiostart=function(){v.st='Luisteren\u2026 spreek maar';stUp()};
+   R.onaudiostart=function(){v.heard=1;v.st='Luisteren\u2026 spreek maar';stUp()};
    R.onspeechstart=function(){v.st='Ik hoor je\u2026';stUp()};
    R.onresult=function(e){var f='',t='';for(var i=e.resultIndex;i<e.results.length;i++){if(e.results[i].isFinal)f+=e.results[i][0].transcript+' ';else t+=e.results[i][0].transcript}
      if(f){v.base+=f}v.tx=v.base+t;var ta=document.getElementById('v-t');if(ta)ta.value=v.tx;var pp=document.getElementById('v-prop');if(pp)pp.innerHTML=propHTML()};
@@ -621,7 +625,7 @@ function recRun(){
 }
 function stUp(){var s=document.getElementById('rec-st');if(s)s.textContent=(ui.vn&&ui.vn.st)||''}
 function recStop(){
-  var v=ui.vn;if(v){v.want=false;v.rec=false;v.st=''}
+  var v=ui.vn;if(v){clearTimeout(v.wd);v.heard=0;v.want=false;v.rec=false;v.st=''}
   var R=REC;try{if(R)R.stop()}catch(e){}
   setTimeout(function(){try{if(R)R.abort()}catch(e){}},700);
   REC=null;if(ui.sheet&&ui.sheet.t==='mic')render();
