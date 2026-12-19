@@ -277,7 +277,7 @@ function tabs(){
  var o='<nav class="tabs">';[['dag','Dag'],['week','Week'],['ov','Overzicht'],['team','Team'],['chg','Wijzigingen']].forEach(function(x){o+='<button class="'+(ui.tab===x[0]?'on':'')+'" data-a="tab" data-t="'+x[0]+'">'+IC[x[0]]+x[1]+(x[0]==='chg'&&pend()?'<i class="bdg">'+pend()+'</i>':'')+'</button>'});return o+'</nav>';
 }
 function startView(msg){
- return '<div class="start"><h1>Planning werven</h1><p style="font-size:12px">vs 2.1</p><p>Open het planningsbestand (de JSON) uit OneDrive om de planning te bekijken. Aanpassen doe je op de pc.</p>'+
+ return '<div class="start"><h1>Planning werven</h1><p style="font-size:12px">vs 2.2</p><p>Open het planningsbestand (de JSON) uit OneDrive om de planning te bekijken. Aanpassen doe je op de pc.</p>'+
  (msg?'<div class="warnbar">'+esc(msg)+'</div>':'')+
  '<button class="big" data-a="open">Planning openen</button>'+
  '<ol class="steps"><li>Tik op <b>Planning openen</b>.</li><li>Kies in het menu links <b>OneDrive – (je bedrijf)</b>.</li><li>Ga naar de map en tik op het planningsbestand.</li></ol>'+
@@ -455,9 +455,39 @@ function nextWd(s){while(!isWd(s))s=addD(s,1);return s}
 var DOWN={zondag:0,maandag:1,dinsdag:2,woensdag:3,donderdag:4,vrijdag:5,zaterdag:6};
 function nextDow(nm){var d=todayISO();for(var i=0;i<8;i++){if(dow(d)===DOWN[nm])return d;d=addD(d,1)}return d}
 function wdSpan(a,b){var n=0,d=a;while(d<=b&&n<400){if(isWd(d))n++;d=addD(d,1)}return Math.max(1,n)}
+/* ---- berichten bij afwezigheid (NL/EN), gedeeld door pc en gsm ---- */
+var AM_NL=['januari','februari','maart','april','mei','juni','juli','augustus','september','oktober','november','december'],
+AM_EN=['January','February','March','April','May','June','July','August','September','October','November','December'];
+function amRange(a,b,en){var A=a.split('-'),B=b.split('-'),M=en?AM_EN:AM_NL,w=en?' to ':' tot ',da=+A[2],db=+B[2];
+  if(a===b)return da+' '+M[+A[1]-1];
+  if(A[1]===B[1]&&A[0]===B[0])return da+w+db+' '+M[+B[1]-1];
+  return da+' '+M[+A[1]-1]+w+db+' '+M[+B[1]-1];}
+function amText(o){
+  var en=!!o.en,r=amRange(o.from,o.end,en),t=o.type,one=o.from===o.end;
+  if(t==='v'||t==='r'){
+    var nm=en?(t==='v'?'leave request':'time-off-in-lieu request'):(t==='v'?'verlofaanvraag':'recuperatieaanvraag');
+    if(o.st==='n')return en?'Your '+nm+' for '+r+' has been registered. It will be approved after review in the planning.':'Uw '+nm+' van '+r+' is geregistreerd. Bij nazicht in de planning wordt dit goedgekeurd.';
+    return en?'Your '+nm+' for '+r+' has been approved.':'Uw '+nm+' van '+r+' is goedgekeurd.';
+  }
+  var k=en?{z:'sick leave',a:'unauthorised absence',o:'unauthorised absence'}[t]:{z:'ziek',a:'onwettig afwezig',o:'onwettig afwezig'}[t]||'',late=o.lt&&(t==='z'||t==='o'||t==='a');
+  var cert=t==='z'&&o.st!=='n';
+  if(en)return 'Your absence '+(one?'on ':'from ')+r+' has been '+(o.changed?'changed and ':'')+'registered as '+k+(late?', reported late':'')+'.'+(cert?' Your doctor\'s certificate has been received.':'');
+  return 'Uw afwezigheid '+(one?'op ':'van ')+r+' is '+(o.changed?'gewijzigd en ':'')+'geregistreerd als '+k+(late?', laattijdig gemeld':'')+'.'+(cert?' Uw doktersattest is ontvangen.':'');
+}
+function amTel(s){var d=String(s||'').replace(/[^\d+]/g,'');if(!d)return '';if(d.charAt(0)==='+')return d.slice(1).replace(/\D/g,'');d=d.replace(/\D/g,'');if(d.indexOf('00')===0)return d.slice(2);if(d.charAt(0)==='0')return '32'+d.slice(1);return d;}
+
+/* ---- afwezigheid: soorten, status, bericht ---- */
+var VLKL={v:'Verlof',r:'Recup',z:'Ziek',zl:'Ziek, laattijdig gemeld',o:'Onwettig afwezig',ol:'Onwettig afwezig, laattijdig gemeld'};
+function vlHasSt(k){var c=String(k||'').charAt(0);return c==='v'||c==='r'||c==='z'}
+function vlKeysFor(pid){var p=byId(S.people,pid);return p&&p.zs?['v','o','ol']:['v','r','z','zl','o','ol']}
+function vlStLab(k,s){var z=String(k).charAt(0)==='z';return s==='n'?(z?'Attest nog niet ontvangen':'Na te zien'):(z?'Attest ontvangen':'Goedgekeurd')}
+function vlItKey(x){var t=x.vt==='a'?'o':x.vt;return (t==='z'||t==='o')&&x.lt?t+'l':t}
+function vlEndG(from,n){var d=from;for(var i=1;i<n;i++)d=nextWd(addD(d,1));return d}
+function vlMsgG(o){var p=byId(S.people,o.pe);return amText({type:o.vt==='a'?'o':o.vt,lt:o.lt,st:o.st,from:o.from,end:vlEndG(o.from,o.days),en:!!(p&&p.en)})}
+function vlWaG(x){var p=byId(S.people,x.pe),n=amTel(p&&p.gsm);return 'https://wa.me/'+n+'?text='+encodeURIComponent(vlMsgG(x))}
 function parseVl(c,n){
   var per=null,bl=0;S.people.forEach(function(p){var k=normS(p.name).split(' ')[0];if(k.length>=3&&new RegExp('(^|[^a-z])'+k+'([^a-z]|$)').test(n)&&k.length>bl){per=p;bl=k.length}});
-  var vt=/ziek/.test(n)?'z':/recup/.test(n)?'r':/onwettig/.test(n)?'o':/(verlof|vakantie|dag vrij|vrij nemen)/.test(n)?'v':/afwezig/.test(n)?'a':'';
+  var vt=/ziek/.test(n)?'z':/recup/.test(n)?'r':/onwettig/.test(n)?'o':/(verlof|vakantie|dag vrij|vrij nemen)/.test(n)?'v':/afwezig/.test(n)?'o':'';
   if(!per||!vt)return null;
   var t=todayISO(),from='',to='',m,dn='(maandag|dinsdag|woensdag|donderdag|vrijdag)';
   if((m=n.match(new RegExp(dn+'\\s*(?:tot en met|tot|t\\.?e\\.?m\\.?|-)\\s*'+dn)))){from=nextDow(m[1]);to=nextDow(m[2]);if(to<from)to=addD(to,7)}
@@ -466,7 +496,7 @@ function parseVl(c,n){
   var d1=dateOf(c);if(d1){from=d1;var ix=n.search(/\btot\b/);if(ix>=0){var d2=dateOf(c.slice(ix+3));if(d2&&d2>=d1)to=d2}}
   if(!from)from=t;from=nextWd(from);
   var days=1;if(to)days=wdSpan(from,to);else if((m=n.match(/(\d+|een|twee|drie|vier|vijf|zes|zeven|acht|negen|tien)\s*(dag|dagen|week|weken)/))){days=Math.max(1,numOf(m[1])*(/week/.test(m[2])?5:1))}
-  return {t:'vl',pe:per.id,pn:per.name,vt:vt,from:from,days:days};
+  var lt=/laat/.test(n)&&(vt==='z'||vt==='o')?1:0;  var o={t:'vl',pe:per.id,pn:per.name,vt:vt,from:from,days:days,st:vlHasSt(vt)?'n':'g'};if(lt)o.lt=1;return o;
 }
 function parseVoice(text,hint){
   var out=[],sent=String(text||'').split(/[.!?;\n]+/),last=hint?byId(S.projects,hint):null;
@@ -504,7 +534,7 @@ function chgText(x){
   if(x.t==='ext')return pn+': '+(x.n>0?'+':'\u2212')+Math.abs(x.n)+' dag'+(Math.abs(x.n)===1?'':'en')+(x.n>0?' verlengen':' inkorten');
   if(x.t==='shift')return pn+': '+(x.to?'verschuiven naar '+dm(x.to):(x.n>0?'+':'\u2212')+Math.abs(x.n)+' werkdag'+(Math.abs(x.n)===1?'':'en')+' verschuiven');
   if(x.t==='lev')return (x.mat||'Levering')+(pn?' ('+pn+')':'')+' \u2192 '+dm(x.to);
-  if(x.t==='vl')return (x.pn||persName(x.pe))+': '+VLN[x.vt]+' '+dm(x.from)+', '+x.days+' dag'+(x.days===1?'':'en');
+  if(x.t==='vl')return (x.pn||persName(x.pe))+': '+VLKL[vlItKey(x)].toLowerCase()+(vlHasSt(x.vt)?' ('+vlStLab(x.vt,x.st==='n'?'n':'g').toLowerCase()+')':'')+' '+dm(x.from)+', '+x.days+' dag'+(x.days===1?'':'en');
   if(x.t==='bv')return (x.onn||'Onderaannemer')+(pn?' ('+pn+')':'')+' bevestigd';
   return x.t;
 }
@@ -531,7 +561,7 @@ function viewChg(){
 }
 function chgRow(x){
   var tm=new Date(x.at);
-  return '<div class="row" data-a="cedit" data-i="'+x.id+'" style="cursor:pointer"><span class="tg t-'+x.t+'">'+(CHGL[x.t]||x.t)+'</span><div class="t"><b style="font-weight:600">'+esc(chgText(x))+'</b><span>'+pad(tm.getHours())+':'+pad(tm.getMinutes())+' \u00b7 '+(x.src==='spraak'?'spraak':'knop')+(x.sent?' \u00b7 verstuurd':'')+'</span></div></div>';
+  return '<div class="row" data-a="cedit" data-i="'+x.id+'" style="cursor:pointer"><span class="tg t-'+x.t+'">'+(CHGL[x.t]||x.t)+'</span><div class="t"><b style="font-weight:600">'+esc(chgText(x))+'</b><span>'+pad(tm.getHours())+':'+pad(tm.getMinutes())+' \u00b7 '+(x.src==='spraak'?'spraak':'knop')+(x.sent?' \u00b7 verstuurd':'')+(x.t==='vl'&&x.wa?' \u00b7 bericht verstuurd '+new Date(x.wa).toLocaleTimeString('nl-BE',{hour:'2-digit',minute:'2-digit'}):'')+'</span>'+(x.t==='vl'?'<span style="display:block;margin-top:6px"><button class="ab" style="background:#25D366;color:#fff;border-color:#25D366" data-a="vlwa" data-i="'+x.id+'">'+(x.wa?'Opnieuw WhatsApp':'WhatsApp aan '+esc((x.pn||persName(x.pe)).split(' ')[0]))+'</button></span>':'')+'</div></div>';
 }
 function fab(){return S?'<button class="mic kbd" data-a="kb" aria-label="Getypte notitie">\u2328</button><button class="mic" data-a="mic" aria-label="Spraaknotitie">\uD83C\uDFA4</button>':''}
 /* ----- sheets ----- */
@@ -553,10 +583,15 @@ function sheet20(s){
   if(s.t==='vl'){
     o='<div class="bd" data-a="sx"></div><div class="sheet"><div class="hd2"><div><h2>Afwezigheid</h2><div class="sub">Wordt een voorstel. Je keurt het goed op de pc.</div></div><button class="sx" data-a="sx" aria-label="Sluiten">\u00d7</button></div>';
     o+='<div class="f"><label for="l-p">Wie</label><select id="l-p" data-vl="pe">'+S.people.map(function(p){return '<option value="'+esc(p.id)+'"'+(s.pe===p.id?' selected':'')+'>'+esc(p.name)+'</option>'}).join('')+'</select></div>';
-    o+='<div class="f"><label>Soort</label><div class="chips2">'+[['v','Verlof'],['z','Ziek'],['r','Recup'],['a','Afwezig'],['o','Onwettig']].map(function(c){return '<button type="button" class="'+(s.vt===c[0]?'on':'')+'" data-a="vlt" data-k="'+c[0]+'">'+c[1]+'</button>'}).join('')+'</div></div>';
+    var ks=vlKeysFor(s.pe);if(ks.indexOf(s.k)<0)s.k='v';
+    o+='<div class="f"><label>Soort</label><div class="chips2">'+ks.map(function(k){return '<button type="button" class="'+(s.k===k?'on':'')+'" data-a="vlt" data-k="'+k+'">'+VLKL[k]+'</button>'}).join('')+'</div></div>';
+    if(vlHasSt(s.k))o+='<div class="f"><label>Status</label><div class="chips2"><button type="button" class="'+(s.st==='n'?'on':'')+'" data-a="vls" data-k="n">'+vlStLab(s.k,'n')+'</button><button type="button" class="'+(s.st==='g'?'on':'')+'" data-a="vls" data-k="g">'+vlStLab(s.k,'g')+'</button></div></div>';
+    if(s.k==='zl'||s.k==='ol')o+='<div class="ok2">De eerste dag telt als laattijdig gemeld.</div>';
     o+='<div class="row2"><div class="f"><label for="l-f">Eerste dag</label><input id="l-f" type="date" data-vl="from" value="'+esc(s.from)+'"></div><div class="f"><label for="l-d">Aantal werkdagen</label><input id="l-d" type="number" inputmode="numeric" min="1" max="60" data-vl="days" value="'+esc(s.days)+'"></div></div>';
     if(s.err)o+='<div class="er">'+esc(s.err)+'</div>';
-    return o+'<div class="act" style="margin-top:14px"><button class="ab p" data-a="vlsave">Bewaar in wijzigingen</button><button class="ab" data-a="sx">Annuleren</button></div></div>';
+    var pw=byId(S.people,s.pe);
+    o+='<div class="f"><label>Bericht aan '+esc(pw?pw.name:'')+(pw&&pw.gsm?' \u00b7 '+esc(pw.gsm):' \u00b7 geen nummer')+'</label><div id="vl-msg" style="background:#E7F6E0;border-radius:10px;padding:10px 12px;font-size:13px">'+esc(s.from?vlMsgG({pe:s.pe,vt:s.k.charAt(0),lt:s.k.length>1,st:vlHasSt(s.k)?s.st:'g',from:nextWd(s.from),days:Math.max(1,Math.round(+s.days||1))}):'')+'</div></div>';
+    return o+'<div class="act" style="margin-top:14px;flex-direction:column"><button class="ab p" style="background:#25D366;border-color:#25D366;color:#fff" data-a="vlsavewa">Bewaar en stuur via WhatsApp</button><button class="ab" data-a="vlsave">Alleen bewaren voor de pc</button><button class="ab" data-a="sx">Annuleren</button></div></div>';
   }
   if(s.t==='cnote'){
     o='<div class="bd" data-a="sx"></div><div class="sheet"><div class="hd2"><div><h2>Notitie</h2></div><button class="sx" data-a="sx" aria-label="Sluiten">\u00d7</button></div><div class="f"><label for="n-p">Werf (optioneel)</label><select id="n-p" data-n="p"><option value="">(geen)</option>'+S.projects.map(function(p){return '<option value="'+esc(p.id)+'"'+(s.p===p.id?' selected':'')+'>'+esc(p.name)+'</option>'}).join('')+'</select></div><div class="f"><label for="n-t">Notitie</label><textarea id="n-t" rows="4" data-n="tx">'+esc(s.tx||'')+'</textarea></div><div class="act" style="margin-top:14px"><button class="ab p" data-a="nsave">Bewaar</button><button class="ab" data-a="sx">Annuleren</button></div></div>';
@@ -664,9 +699,11 @@ function act20(a,el){
     });
     ui.sheet=null;ui.tab='chg';try{localStorage.setItem(LSK+'-tab','chg')}catch(e){}return true;
   }
-  if(a==='vlnew'){ui.sheet={t:'vl',pe:el.dataset.p||(S.people[0]||{}).id||'',vt:'v',from:ui.day||todayISO(),days:1,err:''};return true}
-  if(a==='vlt'){ui.sheet.vt=el.dataset.k;return true}
-  if(a==='vlsave'){var s2=ui.sheet,dd=Math.round(+s2.days||0);if(!s2.pe||!s2.from||dd<1){s2.err='Kies een persoon, een datum en minstens 1 dag.';return true}var pp=byId(S.people,s2.pe);chgAdd({t:'vl',pe:s2.pe,pn:pp?pp.name:'',vt:s2.vt,from:nextWd(s2.from),days:dd,src:'knop'});ui.sheet=null;ui.tab='chg';return true}
+  if(a==='vlnew'){ui.sheet={t:'vl',pe:el.dataset.p||(S.people[0]||{}).id||'',k:'v',st:'n',from:ui.day||todayISO(),days:1,err:''};return true}
+  if(a==='vlt'){ui.sheet.k=el.dataset.k;ui.sheet.st=vlHasSt(ui.sheet.k)?(ui.sheet.st||'n'):'g';return true}
+  if(a==='vls'){ui.sheet.st=el.dataset.k;return true}
+  if(a==='vlwa'){var xw=CHG.filter(function(q){return q.id===el.dataset.i})[0];if(xw){window.open(vlWaG(xw),'_blank');xw.wa=new Date().toISOString();chgSave()}return true}
+  if(a==='vlsave'||a==='vlsavewa'){var s2=ui.sheet,dd=Math.round(+s2.days||0);if(!s2.pe||!s2.from||dd<1){s2.err='Kies een persoon, een datum en minstens 1 dag.';return true}var pp=byId(S.people,s2.pe),k2=s2.k||'v',it={t:'vl',pe:s2.pe,pn:pp?pp.name:'',vt:k2.charAt(0),from:nextWd(s2.from),days:dd,st:vlHasSt(k2)?s2.st:'g',src:'knop'};if(k2.length>1)it.lt=1;it=chgAdd(it);if(a==='vlsavewa'){window.open(vlWaG(it),'_blank');it.wa=new Date().toISOString();chgSave()}ui.sheet=null;ui.tab='chg';return true}
   if(a==='cnote'){ui.sheet={t:'cnote',p:'',tx:''};return true}
   if(a==='nsave'){var s=ui.sheet,t=String(s.tx||'').trim();if(!t)return false;chgAdd({t:'note',p:s.p||'',tx:t,src:'knop'});ui.sheet=null;return true}
   if(a==='cedit'){ui.sheet={t:'cedit',id:el.dataset.i};return true}
@@ -687,7 +724,7 @@ function act20(a,el){
 app.addEventListener('input',function(e){var el=e.target,d=el.dataset;if(!d)return;
   if(d.v&&ui.vn){if(d.v==='tx'){ui.vn.tx=el.value;var pp=document.getElementById('v-prop');if(pp)pp.innerHTML=propHTML()}else ui.vn[d.v]=el.value;return}
   if(d.n&&ui.sheet&&ui.sheet.t==='cnote'){ui.sheet[d.n]=el.value;return}
-  if(d.vl&&ui.sheet&&ui.sheet.t==='vl'){ui.sheet[d.vl]=el.value;return}
+  if(d.vl&&ui.sheet&&ui.sheet.t==='vl'){ui.sheet[d.vl]=el.value;if(d.vl==='pe'){render();return}var vm=document.getElementById('vl-msg'),s3=ui.sheet;if(vm&&s3.from)vm.textContent=vlMsgG({pe:s3.pe,vt:s3.k.charAt(0),lt:s3.k.length>1,st:vlHasSt(s3.k)?s3.st:'g',from:nextWd(s3.from),days:Math.max(1,Math.round(+s3.days||1))});return}
   if(d.bd){ui.bdt=el.value;return}if(d.bt){ui.btx=el.value;return}
   if(d.e&&ui.sheet&&ui.sheet.t==='cedit'){var x=byId(CHG,ui.sheet.id);if(!x)return;var k=d.e,val=el.value;if(k==='n')x.n=Math.round(+val)||0;else x[k]=val;if(k==='to'&&x.t==='shift'&&val)x.n=0;chgSave()}
 });
