@@ -132,7 +132,7 @@ main{padding:14px 12px calc(84px + env(safe-area-inset-bottom));display:flex;fle
 details.st{margin-top:14px;border-top:1px solid var(--line);padding-top:10px}
 details.st summary{font-weight:700;color:var(--navy)}
 .row2{display:flex;gap:8px}.row2>.f{flex:1}
-.tg{font-size:11px;font-weight:700;border-radius:99px;padding:2px 9px;background:#E3ECFA;color:#1F3A5F;white-space:nowrap;flex:none}.t-note{background:#FFF0D0;color:#8A5A10}.t-ext,.t-shift{background:#E3ECFA}.t-lev{background:#E8EEF8}.t-bv{background:#DDF1E3;color:#1D6B3A}
+.tg{font-size:11px;font-weight:700;border-radius:99px;padding:2px 9px;background:#E3ECFA;color:#1F3A5F;white-space:nowrap;flex:none}.t-note{background:#FFF0D0;color:#8A5A10}.t-ext,.t-shift{background:#E3ECFA}.t-lev{background:#E8EEF8}.t-vl{background:#F3E5F5;color:#6A1B7A}.t-bv{background:#DDF1E3;color:#1D6B3A}
 .mic{position:fixed;right:16px;bottom:calc(78px + env(safe-area-inset-bottom));width:60px;height:60px;border-radius:30px;border:none;background:#C0392B;color:#fff;font-size:26px;box-shadow:0 6px 18px rgba(0,0,0,.35);z-index:12}
 .recb{width:100%;height:64px;border:none;border-radius:14px;background:#C0392B;color:#fff;font-size:18px;font-weight:800;margin-top:12px}.recb.on{background:#7B1D13;animation:pl 1s infinite}@keyframes pl{50%{opacity:.7}}
 .pr{display:flex;gap:8px;align-items:center;padding:8px 0;border-top:1px solid #EEECE6;font-size:14px}.pr input{width:20px;height:20px;flex:none}
@@ -269,7 +269,7 @@ function viewTeam(){
    dots+='<span class="dot" style="'+st+'"></span>';
    lines+='<div><span>'+DAYS[dow(d)]+'</span><span class="'+cls+'"'+(d===t?' style="font-weight:700"':'')+'>'+esc(txt)+'</span></div>';
   });
-  h+='<div class="tp"><div class="hd"><b>'+esc(p.name)+'</b><div class="dots">'+dots+'</div></div><div class="tl">'+lines+'</div></div>';
+  h+='<div class="tp"><div class="hd"><b>'+esc(p.name)+'</b><div class="dots">'+dots+'</div></div><div class="tl">'+lines+'</div><button class="ab" style="margin-top:8px;height:34px;font-size:13px" data-a="vlnew" data-p="'+p.id+'">+ Afwezigheid</button></div>';
  });
  return h+'</main>';
 }
@@ -277,7 +277,7 @@ function tabs(){
  var o='<nav class="tabs">';[['dag','Dag'],['week','Week'],['ov','Overzicht'],['team','Team'],['chg','Wijzigingen']].forEach(function(x){o+='<button class="'+(ui.tab===x[0]?'on':'')+'" data-a="tab" data-t="'+x[0]+'">'+IC[x[0]]+x[1]+(x[0]==='chg'&&pend()?'<i class="bdg">'+pend()+'</i>':'')+'</button>'});return o+'</nav>';
 }
 function startView(msg){
- return '<div class="start"><h1>Planning werven</h1><p style="font-size:12px">vs 2.0</p><p>Open het planningsbestand (de JSON) uit OneDrive om de planning te bekijken. Aanpassen doe je op de pc.</p>'+
+ return '<div class="start"><h1>Planning werven</h1><p style="font-size:12px">vs 2.1</p><p>Open het planningsbestand (de JSON) uit OneDrive om de planning te bekijken. Aanpassen doe je op de pc.</p>'+
  (msg?'<div class="warnbar">'+esc(msg)+'</div>':'')+
  '<button class="big" data-a="open">Planning openen</button>'+
  '<ol class="steps"><li>Tik op <b>Planning openen</b>.</li><li>Kies in het menu links <b>OneDrive – (je bedrijf)</b>.</li><li>Ga naar de map en tik op het planningsbestand.</li></ol>'+
@@ -450,7 +450,24 @@ function findMat(t,pid){
   S.projects.forEach(function(p){if(pid&&p.id!==pid)return;(p.lev||[]).forEach(function(l){var k=normS(l.mat||'').trim();if(k.length>=4&&nt.indexOf(k)>=0&&k.length>bl){best={p:p,l:l};bl=k.length}})});
   return best;
 }
-var KW=/(verleng|langer|korter|inkort|verschuif|verschuiv|schuif|schuiv|uitstel|verplaats|vervroeg|vroeger|eerder|bevestig|levering|leveren|erbij|extra)/;
+var KW=/(ziek|verlof|recup|afwezig|onwettig|vakantie|verleng|langer|korter|inkort|verschuif|verschuiv|schuif|schuiv|uitstel|verplaats|vervroeg|vroeger|eerder|bevestig|levering|leveren|erbij|extra)/;
+function nextWd(s){while(!isWd(s))s=addD(s,1);return s}
+var DOWN={zondag:0,maandag:1,dinsdag:2,woensdag:3,donderdag:4,vrijdag:5,zaterdag:6};
+function nextDow(nm){var d=todayISO();for(var i=0;i<8;i++){if(dow(d)===DOWN[nm])return d;d=addD(d,1)}return d}
+function wdSpan(a,b){var n=0,d=a;while(d<=b&&n<400){if(isWd(d))n++;d=addD(d,1)}return Math.max(1,n)}
+function parseVl(c,n){
+  var per=null,bl=0;S.people.forEach(function(p){var k=normS(p.name).split(' ')[0];if(k.length>=3&&new RegExp('(^|[^a-z])'+k+'([^a-z]|$)').test(n)&&k.length>bl){per=p;bl=k.length}});
+  var vt=/ziek/.test(n)?'z':/recup/.test(n)?'r':/onwettig/.test(n)?'o':/(verlof|vakantie|dag vrij|vrij nemen)/.test(n)?'v':/afwezig/.test(n)?'a':'';
+  if(!per||!vt)return null;
+  var t=todayISO(),from='',to='',m,dn='(maandag|dinsdag|woensdag|donderdag|vrijdag)';
+  if((m=n.match(new RegExp(dn+'\\s*(?:tot en met|tot|t\\.?e\\.?m\\.?|-)\\s*'+dn)))){from=nextDow(m[1]);to=nextDow(m[2]);if(to<from)to=addD(to,7)}
+  else if((m=n.match(new RegExp(dn)))){from=nextDow(m[1])}
+  else if(/morgen/.test(n))from=addD(t,1);else if(/vandaag/.test(n))from=t;
+  var d1=dateOf(c);if(d1){from=d1;var ix=n.search(/\btot\b/);if(ix>=0){var d2=dateOf(c.slice(ix+3));if(d2&&d2>=d1)to=d2}}
+  if(!from)from=t;from=nextWd(from);
+  var days=1;if(to)days=wdSpan(from,to);else if((m=n.match(/(\d+|een|twee|drie|vier|vijf|zes|zeven|acht|negen|tien)\s*(dag|dagen|week|weken)/))){days=Math.max(1,numOf(m[1])*(/week/.test(m[2])?5:1))}
+  return {t:'vl',pe:per.id,pn:per.name,vt:vt,from:from,days:days};
+}
 function parseVoice(text,hint){
   var out=[],sent=String(text||'').split(/[.!?;\n]+/),last=hint?byId(S.projects,hint):null;
   sent.forEach(function(s){
@@ -458,6 +475,7 @@ function parseVoice(text,hint){
     parts.forEach(function(p){if(cl.length&&!KW.test(normS(p)))cl[cl.length-1]+=' en '+p;else cl.push(p)});
     cl.forEach(function(c){
       var n=normS(c);if(!KW.test(n))return;
+      var vlr=parseVl(c,n);if(vlr){out.push(vlr);return}
       var pr=findProj(c)||last,mt=findMat(c,pr&&pr.id)||(pr?null:findMat(c,null));
       if(mt&&!pr)pr=mt.p;if(pr)last=pr;
       var on=findOnder(c),dt=dateOf(c),m;
@@ -486,10 +504,12 @@ function chgText(x){
   if(x.t==='ext')return pn+': '+(x.n>0?'+':'\u2212')+Math.abs(x.n)+' dag'+(Math.abs(x.n)===1?'':'en')+(x.n>0?' verlengen':' inkorten');
   if(x.t==='shift')return pn+': '+(x.to?'verschuiven naar '+dm(x.to):(x.n>0?'+':'\u2212')+Math.abs(x.n)+' werkdag'+(Math.abs(x.n)===1?'':'en')+' verschuiven');
   if(x.t==='lev')return (x.mat||'Levering')+(pn?' ('+pn+')':'')+' \u2192 '+dm(x.to);
+  if(x.t==='vl')return (x.pn||persName(x.pe))+': '+VLN[x.vt]+' '+dm(x.from)+', '+x.days+' dag'+(x.days===1?'':'en');
   if(x.t==='bv')return (x.onn||'Onderaannemer')+(pn?' ('+pn+')':'')+' bevestigd';
   return x.t;
 }
-var CHGL={note:'notitie',ext:'verlengen',shift:'datum',lev:'levering',bv:'bevestigd'};
+var VLN={v:'verlof',z:'ziek',r:'recup',a:'afwezig',o:'onwettig'};
+var CHGL={vl:'afwezig',note:'notitie',ext:'verlengen',shift:'datum',lev:'levering',bv:'bevestigd'};
 /* ----- werfverslag ----- */
 function wvActive(id){var lo=addD(todayISO(),-21);return S.blocks.some(function(b){if(b.project!==id)return false;var ds=bDates(b);return ds.length&&ds[ds.length-1]>=lo})}
 function wvUrl(){var s=getSet(),u=String(s.wv||(S&&S.wvs&&S.wvs.url)||'').trim();if(u)return u;var g=String(s.url||'').trim().replace(/#.*$/,'');return g?g.replace(/\/?$/,'/')+'werfverslag/':''}
@@ -503,7 +523,7 @@ function wvLink(){
 function viewChg(){
   var h='<main><div class="dt">Wijzigingen</div><div class="empty" style="margin-top:-4px">Hier verzamel je wat je onderweg doorgeeft. De planning zelf verandert pas als je het op de pc inleest en goedkeurt.</div>';
   var p=CHG.filter(function(x){return !x.sent}),s=CHG.filter(function(x){return x.sent});
-  h+='<div class="act"><button class="ab p" data-a="mic">\uD83C\uDFA4 Spraaknotitie</button><button class="ab" data-a="cnote">+ Notitie</button></div>';
+  h+='<div class="act"><button class="ab p" data-a="mic">\uD83C\uDFA4 Spraaknotitie</button><button class="ab" data-a="cnote">+ Notitie</button><button class="ab" data-a="vlnew">+ Afwezigheid</button></div>';
   if(!CHG.length)h+='<div class="empty">Nog niets verzameld.</div>';
   if(p.length){h+='<div class="sh">Nog te versturen \u00b7 '+p.length+'</div><div class="mini">';p.forEach(function(x){h+=chgRow(x)});h+='</div><div class="act" style="margin-top:6px"><button class="ab p" data-a="csend" data-f="1">Verstuur naar bureau (WhatsApp)</button></div>'+(ui.ctoast?'<div class="ok2">'+esc(ui.ctoast)+'</div>':'')}
   if(s.length){h+='<div class="sh">Al verstuurd \u00b7 '+s.length+'</div><div class="mini">';s.slice(-8).forEach(function(x){h+=chgRow(x)});h+='</div><div class="act" style="margin-top:6px"><button class="ab" data-a="cclr">Wis verstuurde</button></div>'}
@@ -523,11 +543,20 @@ function sheet20(s){
     o+='<div class="f"><label for="v-p">Werf (optioneel)</label><select id="v-p" data-v="p"><option value="">(geen)</option>'+S.projects.filter(function(p){return wvActive(p.id)}).map(function(p){return '<option value="'+esc(p.id)+'"'+(v.p===p.id?' selected':'')+'>'+esc(p.name)+'</option>'}).join('')+'</select></div>';
     if(!v.kb)o+='<button class="recb'+(v.rec?' on':'')+'" data-a="rec" id="recb">'+(v.rec?'\u23F9 Stop opname':'\uD83C\uDFA4 Opnemen')+'</button>';
     if(!SR&&!v.kb)o+='<div class="sub">Deze browser kan niet zelf luisteren. Tik in het tekstveld en gebruik het microfoontje op je toetsenbord.</div>';
+    if(v.rec&&v.st)o+='<div class="ok2" id="rec-st">'+esc(v.st)+'</div>';
     if(v.err)o+='<div class="er">'+esc(v.err)+'</div>';
     o+='<div class="f"><label for="v-t">Tekst</label><textarea id="v-t" rows="5" data-v="tx" placeholder="Bijvoorbeeld: Q-Choc twee dagen verlengen en Steeldeck vervroegen naar 21 januari.">'+esc(v.tx)+'</textarea></div>';
     o+='<div id="v-prop">'+propHTML()+'</div>';
     o+='<div class="act" style="margin-top:14px"><button class="ab p" data-a="vsave">Bewaar in wijzigingen</button><button class="ab" data-a="sx">Annuleren</button></div></div>';
     return o;
+  }
+  if(s.t==='vl'){
+    o='<div class="bd" data-a="sx"></div><div class="sheet"><div class="hd2"><div><h2>Afwezigheid</h2><div class="sub">Wordt een voorstel. Je keurt het goed op de pc.</div></div><button class="sx" data-a="sx" aria-label="Sluiten">\u00d7</button></div>';
+    o+='<div class="f"><label for="l-p">Wie</label><select id="l-p" data-vl="pe">'+S.people.map(function(p){return '<option value="'+esc(p.id)+'"'+(s.pe===p.id?' selected':'')+'>'+esc(p.name)+'</option>'}).join('')+'</select></div>';
+    o+='<div class="f"><label>Soort</label><div class="chips2">'+[['v','Verlof'],['z','Ziek'],['r','Recup'],['a','Afwezig'],['o','Onwettig']].map(function(c){return '<button type="button" class="'+(s.vt===c[0]?'on':'')+'" data-a="vlt" data-k="'+c[0]+'">'+c[1]+'</button>'}).join('')+'</div></div>';
+    o+='<div class="row2"><div class="f"><label for="l-f">Eerste dag</label><input id="l-f" type="date" data-vl="from" value="'+esc(s.from)+'"></div><div class="f"><label for="l-d">Aantal werkdagen</label><input id="l-d" type="number" inputmode="numeric" min="1" max="60" data-vl="days" value="'+esc(s.days)+'"></div></div>';
+    if(s.err)o+='<div class="er">'+esc(s.err)+'</div>';
+    return o+'<div class="act" style="margin-top:14px"><button class="ab p" data-a="vlsave">Bewaar in wijzigingen</button><button class="ab" data-a="sx">Annuleren</button></div></div>';
   }
   if(s.t==='cnote'){
     o='<div class="bd" data-a="sx"></div><div class="sheet"><div class="hd2"><div><h2>Notitie</h2></div><button class="sx" data-a="sx" aria-label="Sluiten">\u00d7</button></div><div class="f"><label for="n-p">Werf (optioneel)</label><select id="n-p" data-n="p"><option value="">(geen)</option>'+S.projects.map(function(p){return '<option value="'+esc(p.id)+'"'+(s.p===p.id?' selected':'')+'>'+esc(p.name)+'</option>'}).join('')+'</select></div><div class="f"><label for="n-t">Notitie</label><textarea id="n-t" rows="4" data-n="tx">'+esc(s.tx||'')+'</textarea></div><div class="act" style="margin-top:14px"><button class="ab p" data-a="nsave">Bewaar</button><button class="ab" data-a="sx">Annuleren</button></div></div>';
@@ -566,17 +595,37 @@ function blkActs(b){
 /* ----- spraak ----- */
 var SR=window.SpeechRecognition||window.webkitSpeechRecognition,REC=null;
 function recStart(){
-  var v=ui.vn;v.err='';if(!SR){render();return}
-  try{REC=new SR();REC.lang='nl-BE';REC.continuous=true;REC.interimResults=true;
-   var base=v.tx?v.tx.replace(/\s*$/,' '):'';
-   REC.onresult=function(e){var f='',t='';for(var i=0;i<e.results.length;i++){if(e.results[i].isFinal)f+=e.results[i][0].transcript+' ';else t+=e.results[i][0].transcript}v.tx=base+f+t;var ta=document.getElementById('v-t');if(ta)ta.value=v.tx;var pp=document.getElementById('v-prop');if(pp)pp.innerHTML=propHTML()};
-   REC.onerror=function(e){v.err=(e&&e.error==='not-allowed')?'De microfoon is geblokkeerd. Sta hem toe in de browser.':(e&&e.error==='no-speech'?'Niets gehoord.':'Opnemen lukte niet ('+(e&&e.error)+'). Gebruik het microfoontje op je toetsenbord.')};
-   REC.onend=function(){v.rec=false;REC=null;if(ui.sheet&&ui.sheet.t==='mic')render()};
-   REC.start();v.rec=true;
-  }catch(e){v.err='Opnemen lukte niet. Gebruik het microfoontje op je toetsenbord.';v.rec=false}
-  render();
+  var v=ui.vn;v.err='';v.st='';
+  if(!SR){v.err='Spraakherkenning werkt niet in deze browser. Open de planning in Chrome, of gebruik het microfoontje op je toetsenbord.';render();return}
+  if(location.protocol==='file:'||location.protocol==='content:'){v.err='Opnemen werkt niet vanuit een lokaal bestand. Zet de planning op een https-adres (bv. OneDrive/GitHub Pages) of gebruik het microfoontje op je toetsenbord.';render();return}
+  v.want=true;v.base=v.tx?v.tx.replace(/\s*$/,' '):'';v.rec=true;v.st='Microfoon starten\u2026';
+  recRun();render();
 }
-function recStop(){try{if(REC)REC.stop()}catch(e){}}
+function recRun(){
+  var v=ui.vn;if(!v||!v.want)return;
+  try{
+   var R=new SR();REC=R;R.lang='nl-BE';R.continuous=false;R.interimResults=true;R.maxAlternatives=1;
+   R.onaudiostart=function(){v.st='Luisteren\u2026 spreek maar';stUp()};
+   R.onspeechstart=function(){v.st='Ik hoor je\u2026';stUp()};
+   R.onresult=function(e){var f='',t='';for(var i=e.resultIndex;i<e.results.length;i++){if(e.results[i].isFinal)f+=e.results[i][0].transcript+' ';else t+=e.results[i][0].transcript}
+     if(f){v.base+=f}v.tx=v.base+t;var ta=document.getElementById('v-t');if(ta)ta.value=v.tx;var pp=document.getElementById('v-prop');if(pp)pp.innerHTML=propHTML()};
+   R.onerror=function(e){var c=e&&e.error;
+     if(c==='no-speech'||c==='aborted')return;
+     v.want=false;v.rec=false;
+     v.err=c==='not-allowed'||c==='service-not-allowed'?'De microfoon is geblokkeerd. Tik op het slotje naast het adres \u2192 Machtigingen \u2192 Microfoon toestaan.':c==='audio-capture'?'Geen microfoon gevonden of hij is in gebruik door een andere app.':c==='network'?'Spraakherkenning heeft internet nodig.':'Opnemen lukte niet ('+c+'). Gebruik het microfoontje op je toetsenbord.'};
+   R.onend=function(){REC=null;
+     if(v.want){setTimeout(function(){if(v.want)recRun()},150);return}
+     v.rec=false;v.st='';if(ui.sheet&&ui.sheet.t==='mic')render()};
+   R.start();
+  }catch(e){v.want=false;v.rec=false;v.err='Opnemen lukte niet. Gebruik het microfoontje op je toetsenbord.';render()}
+}
+function stUp(){var s=document.getElementById('rec-st');if(s)s.textContent=(ui.vn&&ui.vn.st)||''}
+function recStop(){
+  var v=ui.vn;if(v){v.want=false;v.rec=false;v.st=''}
+  var R=REC;try{if(R)R.stop()}catch(e){}
+  setTimeout(function(){try{if(R)R.abort()}catch(e){}},700);
+  REC=null;if(ui.sheet&&ui.sheet.t==='mic')render();
+}
 /* ----- bundel versturen ----- */
 function chgBundle(){var items=CHG.filter(function(x){return !x.sent});return {v:1,t:'chg',at:new Date().toISOString(),items:items,
   pn:{}}}
@@ -599,7 +648,7 @@ async function chgSend(){
 function act20(a,el){
   if(a==='mic'){ui.vn={p:'',tx:'',rec:false,err:'',off:{},pr:[]};ui.sheet={t:'mic'};return true}
   if(a==='kb'){ui.vn={p:'',tx:'',rec:false,err:'',off:{},pr:[],kb:true};ui.sheet={t:'mic'};setTimeout(function(){var t=document.getElementById('v-t');if(t)t.focus()},80);return true}
-  if(a==='rec'){if(ui.vn.rec)recStop();else recStart();return false}
+  if(a==='rec'){if(ui.vn.rec||ui.vn.want)recStop();else recStart();return false}
   if(a==='vpt'){ui.vn.off=ui.vn.off||{};ui.vn.off[+el.dataset.i]=!el.checked;return false}
   if(a==='vsave'){
     var v=ui.vn,tx=String(v.tx||'').trim();if(REC)recStop();if(!tx){v.err='Er is nog geen tekst.';return true}
@@ -611,6 +660,9 @@ function act20(a,el){
     });
     ui.sheet=null;ui.tab='chg';try{localStorage.setItem(LSK+'-tab','chg')}catch(e){}return true;
   }
+  if(a==='vlnew'){ui.sheet={t:'vl',pe:el.dataset.p||(S.people[0]||{}).id||'',vt:'v',from:ui.day||todayISO(),days:1,err:''};return true}
+  if(a==='vlt'){ui.sheet.vt=el.dataset.k;return true}
+  if(a==='vlsave'){var s2=ui.sheet,dd=Math.round(+s2.days||0);if(!s2.pe||!s2.from||dd<1){s2.err='Kies een persoon, een datum en minstens 1 dag.';return true}var pp=byId(S.people,s2.pe);chgAdd({t:'vl',pe:s2.pe,pn:pp?pp.name:'',vt:s2.vt,from:nextWd(s2.from),days:dd,src:'knop'});ui.sheet=null;ui.tab='chg';return true}
   if(a==='cnote'){ui.sheet={t:'cnote',p:'',tx:''};return true}
   if(a==='nsave'){var s=ui.sheet,t=String(s.tx||'').trim();if(!t)return false;chgAdd({t:'note',p:s.p||'',tx:t,src:'knop'});ui.sheet=null;return true}
   if(a==='cedit'){ui.sheet={t:'cedit',id:el.dataset.i};return true}
@@ -631,6 +683,7 @@ function act20(a,el){
 app.addEventListener('input',function(e){var el=e.target,d=el.dataset;if(!d)return;
   if(d.v&&ui.vn){if(d.v==='tx'){ui.vn.tx=el.value;var pp=document.getElementById('v-prop');if(pp)pp.innerHTML=propHTML()}else ui.vn[d.v]=el.value;return}
   if(d.n&&ui.sheet&&ui.sheet.t==='cnote'){ui.sheet[d.n]=el.value;return}
+  if(d.vl&&ui.sheet&&ui.sheet.t==='vl'){ui.sheet[d.vl]=el.value;return}
   if(d.bd){ui.bdt=el.value;return}if(d.bt){ui.btx=el.value;return}
   if(d.e&&ui.sheet&&ui.sheet.t==='cedit'){var x=byId(CHG,ui.sheet.id);if(!x)return;var k=d.e,val=el.value;if(k==='n')x.n=Math.round(+val)||0;else x[k]=val;if(k==='to'&&x.t==='shift'&&val)x.n=0;chgSave()}
 });
